@@ -1,19 +1,68 @@
-import { ArrowRight, Clock, Play, Users, UserRoundCheck, Bot } from 'lucide-react';
+import {
+  ArrowRight,
+  Bot,
+  Clock,
+  Minus,
+  Play,
+  Plus,
+  RefreshCw,
+  Repeat,
+  UserRoundCheck,
+  Users,
+  Wifi,
+} from 'lucide-react';
 import { CATEGORIES, getCategoryCounts } from '../data/words';
-import { LEVEL_INFO, PLAYER_THEMES, TIMER_OPTIONS } from '../constants/game';
-import { CategoryId, DifficultyLevel, GameSettings } from '../types/game';
+import {
+  getTimerChallengeLabel,
+  LEVEL_INFO,
+  MAX_CUSTOM_TIMER,
+  MAX_ROUNDS,
+  MIN_CUSTOM_TIMER,
+  MIN_ROUNDS,
+  PLAYER_THEMES,
+  ROUND_PRESETS,
+  TIMER_OPTIONS,
+} from '../constants/game';
+import { CategoryId, DifficultyLevel, GameSettings, OnlineBankMeta, WordEntry } from '../types/game';
 import { CategoryIcon } from './CategoryIcon';
 
 interface SetupScreenProps {
   settings: GameSettings;
+  onlineWords: WordEntry[];
+  onlineMeta: OnlineBankMeta;
+  isSyncingWords: boolean;
+  syncNotice: string | null;
   onUpdateSettings: (next: Partial<GameSettings>) => void;
+  onSyncCategoryNow: (category: CategoryId, level: DifficultyLevel) => void;
   onStartGame: () => void;
 }
 
-const TITLE_TILES = ['T', 'E', 'B', 'A', 'K'];
-const WORD_TILES = ['H', 'U', 'R', 'U', 'F'];
+const HERO_ROW_1: Array<{ ch: string; cls: string; delay: string }> = [
+  { ch: 'T', cls: 'bg-gradient-to-br from-[#2563EB] to-[#06B6D4] text-white tile-raised-primary', delay: '0s' },
+  { ch: 'E', cls: 'bg-gradient-to-br from-[#059669] to-[#34D399] text-white tile-raised-emerald', delay: '0.2s' },
+  { ch: 'B', cls: 'bg-gradient-to-br from-[#F59E0B] to-[#EA580C] text-white tile-raised-amber', delay: '0.4s' },
+  { ch: 'A', cls: 'bg-gradient-to-br from-[#EC4899] to-[#DB2777] text-white tile-raised-pink', delay: '0.6s' },
+  { ch: 'K', cls: 'bg-gradient-to-br from-[#8B5CF6] to-[#6D28D9] text-white tile-raised-violet', delay: '0.8s' },
+];
 
-export function SetupScreen({ settings, onUpdateSettings, onStartGame }: SetupScreenProps) {
+const HERO_ROW_2: Array<{ ch: string; cls: string; delay: string }> = [
+  { ch: 'H', cls: 'bg-white text-[#1D4ED8] border border-blue-200 tile-raised', delay: '0.3s' },
+  { ch: 'U', cls: 'bg-white text-[#059669] border border-emerald-200 tile-raised', delay: '0.5s' },
+  { ch: 'R', cls: 'bg-white text-[#EA580C] border border-orange-200 tile-raised', delay: '0.7s' },
+  { ch: 'U', cls: 'bg-white text-[#DB2777] border border-pink-200 tile-raised', delay: '0.9s' },
+  { ch: 'F', cls: 'bg-white text-[#7C3AED] border border-purple-200 tile-raised', delay: '1.1s' },
+];
+
+export function SetupScreen({
+  settings,
+  onlineWords,
+  onlineMeta,
+  isSyncingWords,
+  syncNotice,
+  onUpdateSettings,
+  onSyncCategoryNow,
+  onStartGame,
+}: SetupScreenProps) {
   const handlePlayerCount = (count: 1 | 2 | 3 | 4) => {
     const nextSource = count === 1 ? 'system' : settings.wordSource;
     onUpdateSettings({ playerCount: count, wordSource: nextSource });
@@ -25,78 +74,98 @@ export function SetupScreen({ settings, onUpdateSettings, onStartGame }: SetupSc
     onUpdateSettings({ playerNames: next });
   };
 
-  const handleLevelChange = (level: DifficultyLevel) => {
-    onUpdateSettings({ level });
+  const adjustRounds = (delta: number) => {
+    const next = Math.min(MAX_ROUNDS, Math.max(MIN_ROUNDS, settings.roundsPerPlayer + delta));
+    onUpdateSettings({ roundsPerPlayer: next });
   };
 
-  const handleCategoryChange = (category: CategoryId) => {
-    onUpdateSettings({ category });
+  const handleCustomTimerChange = (rawValue: number) => {
+    const clamped = Math.min(MAX_CUSTOM_TIMER, Math.max(MIN_CUSTOM_TIMER, rawValue));
+    onUpdateSettings({ timeLimitSeconds: clamped });
   };
 
-  const selectedPoolCount = getCategoryCounts(settings.category).byLevel[settings.level];
+  const selectedCounts = getCategoryCounts(settings.category, onlineWords);
+  const selectedPoolLevelCount = selectedCounts.byLevel[settings.level];
+  const targetGoal = 50;
+  const poolProgressPct = Math.min(100, Math.round((selectedPoolLevelCount / targetGoal) * 100));
+
+  const lastSyncLabel = onlineMeta.lastSyncedAt
+    ? new Date(onlineMeta.lastSyncedAt).toLocaleString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : 'Belum pernah disinkronkan';
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-      {/* Hero Banner with Tactile Letter Tiles */}
-      <section className="mb-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      {/* Vibrant Hero Banner */}
+      <section className="mb-8 flex flex-col gap-6 rounded-3xl border border-white/80 bg-white/85 p-6 shadow-[0_12px_40px_-20px_rgba(37,99,235,0.28)] backdrop-blur-sm sm:p-8 lg:flex-row lg:items-center lg:justify-between">
         <div className="max-w-xl">
-          <p className="mb-2 text-xs font-semibold tracking-wide text-[#1D4ED8]">
-            Edukasi interaktif · 1–4 pemain · Semua umur
+          <p className="mb-2 text-xs font-bold tracking-wide text-[#7C3AED]">
+            20+ kategori seru · 1–4 pemain · Database selalu segar dari internet
           </p>
           <h1
             className="font-display text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl"
             style={{ textWrap: 'balance' }}
           >
-            Susun huruf, tebak kata, dan rebut skor tertinggi.
+            Tebak huruf, buka kotaknya, dan jadi juara!
           </h1>
           <p className="mt-3 text-base leading-relaxed text-slate-600">
-            Pilih kategori favorit, tentukan waktu berpikir, lalu mulai dengan undian giliran
-            untuk mengetahui siapa penebak pertama di putaran ini.
+            Atur jumlah ronde dan batas waktu sesuai tantangan yang Anda suka, undi giliran
+            pertama, dan mainkan ribuan variasi kata edukatif bersama keluarga.
           </p>
         </div>
 
-        {/* Tactile Decorative Brand Tile Stack (pure functional typography motif) */}
-        <div aria-hidden="true" className="hidden sm:flex flex-col items-end gap-2.5 shrink-0">
+        {/* Colorful Animated Tactile Letter Tile Showcase */}
+        <div aria-hidden="true" className="hidden sm:flex flex-col items-end gap-3 shrink-0">
           <div className="flex gap-2">
-            {TITLE_TILES.map((letter, idx) => (
+            {HERO_ROW_1.map((tile, idx) => (
               <div
-                key={`t-${idx}`}
-                className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200 bg-white font-display text-2xl font-extrabold text-slate-900 tile-raised"
+                key={`r1-${idx}`}
+                style={{ animationDelay: tile.delay }}
+                className={`flex h-13 w-13 items-center justify-center rounded-2xl font-display text-2xl font-extrabold animate-float-gentle ${tile.cls}`}
               >
-                {letter}
+                {tile.ch}
               </div>
             ))}
           </div>
-          <div className="flex gap-2 mr-4">
-            {WORD_TILES.map((letter, idx) => (
+          <div className="flex gap-2 mr-5">
+            {HERO_ROW_2.map((tile, idx) => (
               <div
-                key={`w-${idx}`}
-                className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#1D4ED8] font-display text-2xl font-extrabold text-white tile-raised-primary"
+                key={`r2-${idx}`}
+                style={{ animationDelay: tile.delay }}
+                className={`flex h-13 w-13 items-center justify-center rounded-2xl font-display text-2xl font-extrabold animate-float-gentle ${tile.cls}`}
               >
-                {letter}
+                {tile.ch}
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Main Setup Grid — Balanced 2-Column Desktop Layout */}
+      {/* Main Balanced 2-Column Setup Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* Left Column: Players, Mode, Level, Timer */}
+        {/* Left Column: Players, Level, Custom Rounds & Custom Timer */}
         <div className="space-y-6 lg:col-span-5">
-          {/* Player Count & Names */}
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6">
+          {/* Player Selector */}
+          <section className="rounded-3xl border border-white/80 bg-white/90 p-5 shadow-sm sm:p-6">
             <div className="mb-4 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-[#1D4ED8]" />
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#2563EB] to-[#06B6D4] text-white">
+                  <Users className="h-4 w-4" />
+                </span>
                 <h2 className="font-display text-lg font-bold text-slate-900">Pemain</h2>
               </div>
-              <span className="text-xs font-medium text-slate-500">
-                {settings.playerCount === 1 ? 'Mode Solo' : `Kompetisi ${settings.playerCount} orang`}
+              <span className="text-xs font-semibold text-slate-500">
+                {settings.playerCount === 1
+                  ? 'Mode Solo'
+                  : `Kompetisi ${settings.playerCount} orang`}
               </span>
             </div>
 
-            <div className="grid grid-cols-4 gap-2 rounded-xl bg-slate-100 p-1">
+            <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-slate-100 p-1">
               {([1, 2, 3, 4] as const).map((count) => {
                 const active = settings.playerCount === count;
                 return (
@@ -104,9 +173,9 @@ export function SetupScreen({ settings, onUpdateSettings, onStartGame }: SetupSc
                     key={count}
                     type="button"
                     onClick={() => handlePlayerCount(count)}
-                    className={`rounded-lg py-2 text-sm font-bold whitespace-nowrap cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                    className={`rounded-lg py-2 text-xs font-bold whitespace-nowrap cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
                       active
-                        ? 'bg-white text-[#1D4ED8] shadow-sm'
+                        ? 'bg-gradient-to-r from-[#2563EB] to-[#7C3AED] text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -122,7 +191,7 @@ export function SetupScreen({ settings, onUpdateSettings, onStartGame }: SetupSc
                 return (
                   <label key={idx} className="flex items-center gap-2.5">
                     <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-display text-xs font-bold text-white ${theme.bg}`}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-xs font-extrabold text-white shadow-sm ${theme.gradient}`}
                     >
                       P{idx + 1}
                     </span>
@@ -133,26 +202,23 @@ export function SetupScreen({ settings, onUpdateSettings, onStartGame }: SetupSc
                       onChange={(e) => handleNameChange(idx, e.target.value)}
                       placeholder={`Pemain ${idx + 1}`}
                       aria-label={`Nama Pemain ${idx + 1}`}
-                      className="w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"
+                      className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
                     />
                   </label>
                 );
               })}
             </div>
 
-            {/* Word Source Mode (System vs Opponent custom secret word) */}
             {settings.playerCount >= 2 && (
               <div className="mt-5 border-t border-slate-100 pt-4">
-                <p className="mb-2.5 text-xs font-semibold text-slate-600">
-                  Sumber Kata Rahasia
-                </p>
+                <p className="mb-2.5 text-xs font-bold text-slate-600">Sumber Kata Rahasia</p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => onUpdateSettings({ wordSource: 'system' })}
-                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold cursor-pointer transition-all ${
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold cursor-pointer transition-all ${
                       settings.wordSource === 'system'
-                        ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                        ? 'border-[#2563EB] bg-blue-50 text-[#1D4ED8]'
                         : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
                     }`}
                   >
@@ -162,9 +228,9 @@ export function SetupScreen({ settings, onUpdateSettings, onStartGame }: SetupSc
                   <button
                     type="button"
                     onClick={() => onUpdateSettings({ wordSource: 'opponent' })}
-                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold cursor-pointer transition-all ${
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold cursor-pointer transition-all ${
                       settings.wordSource === 'opponent'
-                        ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                        ? 'border-[#DB2777] bg-pink-50 text-[#BE185D]'
                         : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
                     }`}
                   >
@@ -172,22 +238,17 @@ export function SetupScreen({ settings, onUpdateSettings, onStartGame }: SetupSc
                     <span className="truncate">Dari Lawan</span>
                   </button>
                 </div>
-                {settings.wordSource === 'opponent' && (
-                  <p className="mt-2 text-xs text-slate-500">
-                    Pemain lain akan mengetik kata rahasia secara bergantian sebelum giliran menebak.
-                  </p>
-                )}
               </div>
             )}
           </section>
 
-          {/* Level Kesulitan & Putaran */}
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6">
-            <h2 className="mb-4 font-display text-lg font-bold text-slate-900">
-              Level & Pengaturan
+          {/* Level Kesulitan */}
+          <section className="rounded-3xl border border-white/80 bg-white/90 p-5 shadow-sm sm:p-6">
+            <h2 className="mb-3.5 font-display text-lg font-bold text-slate-900">
+              Level Kesulitan
             </h2>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {([1, 2, 3] as DifficultyLevel[]).map((lvl) => {
                 const info = LEVEL_INFO[lvl];
                 const active = settings.level === lvl;
@@ -195,54 +256,120 @@ export function SetupScreen({ settings, onUpdateSettings, onStartGame }: SetupSc
                   <button
                     key={lvl}
                     type="button"
-                    onClick={() => handleLevelChange(lvl)}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                    onClick={() => onUpdateSettings({ level: lvl })}
+                    className={`flex w-full items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 text-left cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
                       active
-                        ? 'border-[#1D4ED8] bg-[#EFF6FF]'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        ? 'border-[#2563EB] bg-gradient-to-r from-blue-50 via-indigo-50/70 to-pink-50/50 shadow-sm'
+                        : 'border-slate-200/80 bg-white hover:border-slate-300'
                     }`}
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                        <span>{info.label}</span>
-                        <span aria-hidden="true" className="text-slate-300">
-                          ·
-                        </span>
-                        <span className={active ? 'text-[#1D4ED8]' : 'text-slate-600'}>
-                          {info.wordLabel}
-                        </span>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br font-display text-sm font-extrabold text-white ${info.badgeBg}`}
+                      >
+                        L{lvl}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                          <span>{info.label}</span>
+                          <span aria-hidden="true" className="text-slate-300">
+                            ·
+                          </span>
+                          <span className={info.colorClass}>{info.wordLabel}</span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-slate-500">{info.description}</p>
                       </div>
-                      <p className="mt-0.5 text-xs text-slate-500">{info.description}</p>
                     </div>
-                    <span
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
-                        active
-                          ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
-                          : 'border-slate-300 text-transparent'
-                      }`}
-                    >
-                      ✓
-                    </span>
                   </button>
                 );
               })}
             </div>
+          </section>
 
-            {/* Timer & Rounds */}
-            <div className="mt-5 border-t border-slate-100 pt-4">
-              <div className="mb-2.5 flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                  <Clock className="h-3.5 w-3.5 text-[#1D4ED8]" />
-                  Waktu Berpikir per Giliran
+          {/* Kustomisasi Ronde & Timer Menantang */}
+          <section className="rounded-3xl border border-white/80 bg-white/90 p-5 shadow-sm sm:p-6">
+            <h2 className="mb-4 font-display text-lg font-bold text-slate-900">
+              Ronde & Waktu Kustom
+            </h2>
+
+            {/* Custom Rounds */}
+            <div className="mb-5">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                  <Repeat className="h-3.5 w-3.5 text-[#7C3AED]" />
+                  Ronde per Pemain
                 </span>
-                <span className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
-                  {settings.timeLimitSeconds === 0
-                    ? 'Tanpa Batas'
-                    : `${settings.timeLimitSeconds} detik`}
+                <span className="font-mono text-xs font-bold text-[#7C3AED] tabular-nums">
+                  {settings.roundsPerPlayer} ronde ({settings.roundsPerPlayer * settings.playerCount}{' '}
+                  giliran total)
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+              <div className="flex flex-wrap gap-1.5 mb-3">
+                {ROUND_PRESETS.map((r) => {
+                  const active = settings.roundsPerPlayer === r;
+                  return (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => onUpdateSettings({ roundsPerPlayer: r })}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold tabular-nums cursor-pointer transition-all ${
+                        active
+                          ? 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white shadow-sm'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => adjustRounds(-1)}
+                  aria-label="Kurangi jumlah ronde"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 cursor-pointer hover:bg-slate-100"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <input
+                  type="range"
+                  min={MIN_ROUNDS}
+                  max={MAX_ROUNDS}
+                  step={1}
+                  value={settings.roundsPerPlayer}
+                  onChange={(e) => onUpdateSettings({ roundsPerPlayer: Number(e.target.value) })}
+                  aria-label="Atur jumlah ronde per pemain"
+                  className="game-slider w-full"
+                />
+                <button
+                  type="button"
+                  onClick={() => adjustRounds(1)}
+                  aria-label="Tambah jumlah ronde"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 cursor-pointer hover:bg-slate-100"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Custom Timer */}
+            <div className="border-t border-slate-100 pt-4">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                  <Clock className="h-3.5 w-3.5 text-[#EA580C]" />
+                  Waktu Berpikir
+                </span>
+                <span className="font-mono text-xs font-bold text-[#EA580C] tabular-nums">
+                  {settings.timeLimitSeconds === 0
+                    ? 'Tanpa Batas'
+                    : `${settings.timeLimitSeconds} detik · ${getTimerChallengeLabel(settings.timeLimitSeconds)}`}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5 mb-3">
                 {TIMER_OPTIONS.map((opt) => {
                   const active = settings.timeLimitSeconds === opt.seconds;
                   return (
@@ -250,10 +377,10 @@ export function SetupScreen({ settings, onUpdateSettings, onStartGame }: SetupSc
                       key={opt.seconds}
                       type="button"
                       onClick={() => onUpdateSettings({ timeLimitSeconds: opt.seconds })}
-                      className={`rounded-lg border py-2 text-xs font-bold whitespace-nowrap cursor-pointer transition-all tabular-nums ${
+                      className={`rounded-lg py-1.5 text-xs font-bold tabular-nums cursor-pointer transition-all ${
                         active
-                          ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white'
+                          ? 'bg-gradient-to-r from-[#F59E0B] to-[#EA580C] text-white shadow-sm'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
                       {opt.label}
@@ -262,86 +389,107 @@ export function SetupScreen({ settings, onUpdateSettings, onStartGame }: SetupSc
                 })}
               </div>
 
-              <div className="mt-4 flex items-center justify-between gap-4">
-                <span className="text-xs font-semibold text-slate-600">
-                  Ronde per Pemain
-                </span>
-                <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
-                  {[1, 2, 3].map((r) => {
-                    const active = settings.roundsPerPlayer === r;
-                    return (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => onUpdateSettings({ roundsPerPlayer: r })}
-                        className={`rounded-md px-3 py-1 text-xs font-bold whitespace-nowrap cursor-pointer tabular-nums transition-all ${
-                          active
-                            ? 'bg-white text-[#1D4ED8] shadow-sm'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        {r} Ronde
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="flex items-center gap-3">
+                <input
+                  type="range"
+                  min={MIN_CUSTOM_TIMER}
+                  max={MAX_CUSTOM_TIMER}
+                  step={5}
+                  value={settings.timeLimitSeconds === 0 ? 60 : settings.timeLimitSeconds}
+                  onChange={(e) => handleCustomTimerChange(Number(e.target.value))}
+                  aria-label="Atur detik waktu berpikir kustom"
+                  className="game-slider w-full"
+                />
+                <input
+                  type="number"
+                  min={MIN_CUSTOM_TIMER}
+                  max={MAX_CUSTOM_TIMER}
+                  value={settings.timeLimitSeconds === 0 ? '' : settings.timeLimitSeconds}
+                  placeholder="∞"
+                  aria-label="Input detik kustom"
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (!Number.isNaN(v) && v >= 1) {
+                      onUpdateSettings({
+                        timeLimitSeconds: Math.min(MAX_CUSTOM_TIMER, Math.max(MIN_CUSTOM_TIMER, v)),
+                      });
+                    }
+                  }}
+                  className="w-16 shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-center font-mono text-xs font-bold text-slate-900 tabular-nums focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                />
               </div>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                Geser atau ketik bebas 10–300 detik. Timer ≤20 detik memberi bonus kecepatan ×1,35!
+              </p>
             </div>
           </section>
         </div>
 
-        {/* Right Column: Category Selector Grid + Primary Start CTA */}
+        {/* Right Column: 21 Colorful Categories + Live Internet Word Bank Panel + Start CTA */}
         <div className="flex flex-col gap-6 lg:col-span-7">
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6">
+          {/* Colorful Category Grid */}
+          <section className="rounded-3xl border border-white/80 bg-white/90 p-5 shadow-sm sm:p-6">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-display text-lg font-bold text-slate-900">
-                Pilih Kategori Kata
+                Pilih Kategori ({CATEGORIES.length} Pilihan)
               </h2>
-              <span className="text-xs font-medium text-slate-500 tabular-nums">
-                {settings.wordSource === 'system'
-                  ? `${selectedPoolCount} kata tersedia di Level ${settings.level}`
-                  : 'Kategori awal untuk lawan main'}
+              <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                {selectedPoolLevelCount} kata aktif di Level {settings.level}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               {CATEGORIES.map((cat) => {
                 const active = settings.category === cat.id;
-                const count = getCategoryCounts(cat.id).byLevel[settings.level];
+                const counts = getCategoryCounts(cat.id, onlineWords);
+                const levelCount = counts.byLevel[settings.level];
+
                 return (
                   <button
                     key={cat.id}
                     type="button"
-                    onClick={() => handleCategoryChange(cat.id)}
-                    className={`group flex flex-col items-start rounded-xl border p-3.5 text-left cursor-pointer transition-all active:translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
-                      active
-                        ? 'border-[#1D4ED8] bg-[#EFF6FF] shadow-sm'
-                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                    onClick={() => onUpdateSettings({ category: cat.id })}
+                    style={{
+                      background: active
+                        ? `linear-gradient(135deg, ${cat.accentHex}, ${cat.accentEndHex})`
+                        : cat.softBg,
+                      borderColor: active ? cat.accentHex : cat.borderHex,
+                    }}
+                    className={`group flex flex-col items-start rounded-2xl border p-3.5 text-left cursor-pointer transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
+                      active ? 'text-white shadow-md' : 'text-slate-900 hover:shadow-sm'
                     }`}
                   >
-                    <div className="flex w-full items-center justify-between">
+                    <div className="flex w-full items-center justify-between gap-2">
                       <span
-                        className="flex h-9 w-9 items-center justify-center rounded-lg transition-transform group-hover:scale-105"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-105"
                         style={{
-                          backgroundColor: active ? '#1D4ED8' : cat.softBg,
+                          backgroundColor: active ? 'rgba(255,255,255,0.22)' : '#FFFFFF',
                           color: active ? '#FFFFFF' : cat.accentHex,
                         }}
                       >
                         <CategoryIcon iconName={cat.iconName} className="h-4 w-4" />
                       </span>
-                      <span className="font-mono text-[11px] font-semibold text-slate-400 tabular-nums">
-                        {count}
+                      <span
+                        className={`font-mono text-[11px] font-bold tabular-nums ${
+                          active ? 'text-white/90' : 'text-slate-500'
+                        }`}
+                      >
+                        {levelCount}
                       </span>
                     </div>
-                    <span
-                      className={`mt-2.5 font-display text-sm font-bold ${
-                        active ? 'text-[#1D4ED8]' : 'text-slate-900'
-                      }`}
-                    >
+                    <span className="mt-2.5 font-display text-sm font-bold leading-tight truncate max-w-full">
                       {cat.label}
                     </span>
-                    <span className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
-                      {cat.id === 'CAMPURAN' ? 'Acak semua tema' : `${LEVEL_INFO[settings.level].wordLabel} edukatif`}
+                    <span
+                      className={`mt-0.5 text-[11px] truncate max-w-full ${
+                        active ? 'text-white/85' : 'text-slate-500'
+                      }`}
+                    >
+                      {counts.onlineByLevel[settings.level] > 0
+                        ? `+${counts.onlineByLevel[settings.level]} online`
+                        : cat.id === 'CAMPURAN'
+                          ? 'Acak semua tema'
+                          : `${LEVEL_INFO[settings.level].wordLabel}`}
                     </span>
                   </button>
                 );
@@ -349,28 +497,89 @@ export function SetupScreen({ settings, onUpdateSettings, onStartGame }: SetupSc
             </div>
           </section>
 
+          {/* Live Internet Word Bank Auto-Refresh Bar */}
+          {settings.wordSource === 'system' && (
+            <section className="rounded-3xl border border-indigo-200/80 bg-gradient-to-r from-[#EFF6FF] via-[#F5F3FF] to-[#FDF2F8] p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#2563EB] shadow-sm">
+                    <Wifi className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="font-display text-sm font-bold text-slate-900">
+                      Bank Kata Daring Otomatis · Target {targetGoal}+ kata/level
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                      <strong>{settings.category}</strong> Level {settings.level}:{' '}
+                      <strong>{selectedPoolLevelCount}</strong> kata ({selectedCounts.onlineByLevel[settings.level]}{' '}
+                      dari internet) · Pembaruan terakhir: {lastSyncLabel}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isSyncingWords}
+                  onClick={() => onSyncCategoryNow(settings.category, settings.level)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#1D4ED8] border border-blue-200 cursor-pointer shrink-0 transition-all hover:bg-blue-50 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${isSyncingWords ? 'animate-spin' : ''}`} />
+                  <span>{isSyncingWords ? 'Mengambil Kata...' : 'Tambah dari Internet'}</span>
+                </button>
+              </div>
+
+              <div className="mt-3 flex items-center gap-3">
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/90">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#2563EB] via-[#7C3AED] to-[#EC4899] transition-all duration-300"
+                    style={{ width: `${poolProgressPct}%` }}
+                  />
+                </div>
+                <span className="font-mono text-[11px] font-bold text-slate-600 tabular-nums">
+                  {selectedPoolLevelCount}/{targetGoal}
+                </span>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.autoRefreshOnline}
+                    onChange={(e) => onUpdateSettings({ autoRefreshOnline: e.target.checked })}
+                    className="h-4 w-4 rounded accent-[#2563EB]"
+                  />
+                  <span>Perbarui otomatis dari internet saat stok kata kurang atau lama</span>
+                </label>
+                {syncNotice && (
+                  <span className="text-xs font-bold text-[#059669]">{syncNotice}</span>
+                )}
+              </div>
+            </section>
+          )}
+
           {/* Primary Launch Bar */}
-          <section className="flex flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <section className="flex flex-col gap-4 rounded-3xl border border-white/80 bg-white/95 p-5 shadow-[0_12px_32px_-16px_rgba(37,99,235,0.35)] sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div>
-              <p className="text-xs font-semibold text-slate-500">Ringkasan Permainan</p>
-              <p className="mt-0.5 font-display text-base font-bold text-slate-900">
-                {settings.playerCount} Pemain · {LEVEL_INFO[settings.level].label} ({LEVEL_INFO[settings.level].wordLabel}) · {settings.category}
+              <p className="text-xs font-bold text-slate-500">Siap Bermain</p>
+              <p className="mt-0.5 font-display text-base font-extrabold text-slate-900">
+                {settings.playerCount} Pemain · {LEVEL_INFO[settings.level].label} ·{' '}
+                {settings.category}
               </p>
-              <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                {settings.playerCount * settings.roundsPerPlayer} giliran total ·{' '}
+              <p className="mt-0.5 text-xs font-medium text-slate-500 tabular-nums">
+                {settings.roundsPerPlayer} ronde/pemain ·{' '}
                 {settings.timeLimitSeconds === 0
-                  ? 'Waktu tanpa batas'
-                  : `Timer ${settings.timeLimitSeconds} detik`}
-                {settings.playerCount > 1 ? ' · Dimulai dengan undian' : ''}
+                  ? 'Waktu bebas'
+                  : `${settings.timeLimitSeconds} detik (${getTimerChallengeLabel(settings.timeLimitSeconds)})`}
+                {settings.playerCount > 1 ? ' · Undian giliran pertama' : ''}
               </p>
             </div>
 
             <button
               type="button"
               onClick={onStartGame}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-7 py-3.5 font-display text-base font-bold text-white tile-raised-primary whitespace-nowrap shrink-0 cursor-pointer transition-all hover:bg-[#1E40AF] active:translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#2563EB] via-[#7C3AED] to-[#EC4899] px-8 py-4 font-display text-base font-extrabold text-white tile-raised-violet whitespace-nowrap shrink-0 cursor-pointer transition-all hover:brightness-105 active:translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] focus-visible:ring-offset-2"
             >
-              <Play className="h-4 w-4 fill-current" />
+              <Play className="h-5 w-5 fill-current" />
               <span>{settings.playerCount > 1 ? 'Undi & Mulai' : 'Mulai Main'}</span>
               <ArrowRight className="h-4 w-4" />
             </button>

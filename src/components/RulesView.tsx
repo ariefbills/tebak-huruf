@@ -1,4 +1,4 @@
-import { ArrowRight, Clock, Dices, Heart, Keyboard, Trophy } from 'lucide-react';
+import { ArrowRight, Clock, Dices, Heart, Keyboard, Trophy, Wifi } from 'lucide-react';
 
 interface RulesViewProps {
   onStartPlay: () => void;
@@ -7,28 +7,39 @@ interface RulesViewProps {
 const RULES = [
   {
     icon: Dices,
+    gradient: 'from-[#2563EB] to-[#06B6D4]',
     title: '01. Undian Giliran Pertama',
-    body: 'Untuk permainan 2–4 pemain, sistem akan mengundi urutan bermain secara adil sebelum ronde dimulai. Efek suara dan sorotan animasi akan menampilkan siapa yang menebak pertama.',
+    body: 'Untuk permainan 2–4 pemain, sistem akan mengundi urutan bermain secara adil lengkap dengan efek suara dan sorotan animasi warna-warni.',
   },
   {
     icon: Keyboard,
+    gradient: 'from-[#059669] to-[#34D399]',
     title: '02. Tebak Huruf di Layar atau Keyboard',
-    body: 'Kotak kosong menampilkan jumlah huruf dan spasi kata rahasia. Klik huruf A–Z di layar atau tekan tombol huruf pada papan ketik komputer Anda. Jika benar, semua kotak huruf tersebut langsung terbuka!',
+    body: 'Klik huruf A–Z di layar atau tekan tombol huruf pada papan ketik komputer. Jika tepat, seluruh kotak huruf yang cocok langsung terbuka dengan animasi dan nada riang!',
   },
   {
     icon: Heart,
+    gradient: 'from-[#EC4899] to-[#F43F5E]',
     title: '03. Nyawa Sesuai Banyaknya Huruf',
-    body: 'Jumlah nyawa setiap giliran sama persis dengan banyaknya huruf pada kata rahasia (tidak termasuk spasi). Jika tebakan salah, huruf tersebut langsung hilang dari pilihan dan nyawa berkurang satu.',
+    body: 'Jumlah nyawa sama persis dengan banyaknya huruf pada kata rahasia. Tebakan salah membuat huruf langsung menghilang dari pilihan dan nyawa berkurang satu.',
   },
   {
     icon: Clock,
-    title: '04. Waktu Berpikir Kustom & Bonus Kecepatan',
-    body: 'Atur batas waktu mulai dari 30 detik, 60 detik, 90 detik, 120 detik, atau Tanpa Batas agar nyaman untuk anak-anak maupun lansia. Semakin cepat kata tertebak, semakin besar bonus kecepatan yang diraih.',
+    gradient: 'from-[#F59E0B] to-[#EA580C]',
+    title: '04. Ronde & Waktu Berpikir Kustom',
+    body: 'Atur jumlah ronde dari 1 hingga 20 ronde per pemain serta waktu berpikir 10–300 detik atau Tanpa Batas. Timer kilat (≤20 detik) memberikan pengali bonus kecepatan ×1,35!',
+  },
+  {
+    icon: Wifi,
+    gradient: 'from-[#7C3AED] to-[#6366F1]',
+    title: '05. Bank Kata Segar dari Internet',
+    body: 'Tersedia 20 kategori edukatif plus Campuran. Sistem secara berkala mengambil kata baru dari internet agar koleksi terus bertambah menuju 50+ kata per level dan meminimalkan pengulangan.',
   },
   {
     icon: Trophy,
-    title: '05. Pergantian Giliran & Papan Peringkat',
-    body: 'Setelah seorang pemain menyelesaikan kata, waktu habis, atau nyawa habis, fakta edukatif akan tampil lalu permainan otomatis beralih ke pemain berikutnya. Skor akhir disimpan ke papan peringkat.',
+    gradient: 'from-[#0D9488] to-[#2563EB]',
+    title: '06. Pergantian Giliran & Papan Peringkat',
+    body: 'Di akhir setiap giliran akan tampil fakta menarik lalu giliran beralih ke pemain berikutnya. Seluruh skor akhir tercatat di Papan Peringkat.',
   },
 ];
 
@@ -36,12 +47,12 @@ export function RulesView({ onStartPlay }: RulesViewProps) {
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
       <div className="mb-8">
-        <p className="text-xs font-semibold text-[#1D4ED8]">Panduan Singkat</p>
+        <p className="text-xs font-bold text-[#7C3AED]">Panduan Singkat</p>
         <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
           Cara Bermain TEBAK HURUF
         </h1>
         <p className="mt-1.5 text-sm text-slate-600">
-          Dirancang agar seru, edukatif, dan mudah dimainkan oleh semua umur bersama keluarga maupun teman.
+          Seru, penuh warna, dan edukatif untuk anak-anak, remaja, orang tua, hingga lansia.
         </p>
       </div>
 
@@ -51,13 +62,15 @@ export function RulesView({ onStartPlay }: RulesViewProps) {
           return (
             <div
               key={rule.title}
-              className="flex items-start gap-4 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6"
+              className="flex items-start gap-4 rounded-3xl border border-white/80 bg-white/95 p-5 shadow-sm sm:p-6"
             >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#1D4ED8]">
+              <div
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-sm ${rule.gradient}`}
+              >
                 <Icon className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="font-display text-lg font-bold text-slate-900">{rule.title}</h2>
+                <h2 className="font-display text-lg font-extrabold text-slate-900">{rule.title}</h2>
                 <p className="mt-1 text-sm leading-relaxed text-slate-600">{rule.body}</p>
               </div>
             </div>
@@ -65,36 +78,35 @@ export function RulesView({ onStartPlay }: RulesViewProps) {
         })}
       </div>
 
-      {/* Scoring Formula Summary */}
-      <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
-        <h2 className="font-display text-lg font-bold text-slate-900">Rumus Perhitungan Poin</h2>
+      <div className="mt-8 rounded-3xl border border-white/80 bg-white/95 p-6 shadow-sm">
+        <h2 className="font-display text-lg font-extrabold text-slate-900">Rumus Perhitungan Poin</h2>
         <div className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-          <div className="rounded-xl bg-slate-50 px-4 py-3">
+          <div className="rounded-2xl bg-blue-50/70 px-4 py-3">
             <p className="font-bold text-slate-900">Huruf Benar Terbuka</p>
             <p className="font-mono text-xs text-slate-600">+20 poin × jumlah kotak terbuka</p>
           </div>
-          <div className="rounded-xl bg-slate-50 px-4 py-3">
+          <div className="rounded-2xl bg-emerald-50/70 px-4 py-3">
             <p className="font-bold text-slate-900">Bonus Menuntaskan Kata</p>
             <p className="font-mono text-xs text-slate-600">+100 × level kesulitan (100 / 200 / 300)</p>
           </div>
-          <div className="rounded-xl bg-slate-50 px-4 py-3">
+          <div className="rounded-2xl bg-amber-50/70 px-4 py-3">
             <p className="font-bold text-slate-900">Bonus Kecepatan Waktu</p>
-            <p className="font-mono text-xs text-slate-600">Hingga +300 poin sesuai sisa waktu</p>
+            <p className="font-mono text-xs text-slate-600">Hingga +300 poin (×1,35 untuk timer ≤20d)</p>
           </div>
-          <div className="rounded-xl bg-slate-50 px-4 py-3">
+          <div className="rounded-2xl bg-pink-50/70 px-4 py-3">
             <p className="font-bold text-slate-900">Bonus Sisa Nyawa</p>
             <p className="font-mono text-xs text-slate-600">+25 poin × setiap nyawa tersisa</p>
           </div>
         </div>
         <p className="mt-3 text-xs text-slate-500">
-          Opsional: Membuka petunjuk edukatif selama giliran akan mengurangi 50 poin dari giliran tersebut.
+          Opsional: Membuka petunjuk edukatif mengurangi 50 poin pada giliran tersebut.
         </p>
 
         <div className="mt-6">
           <button
             type="button"
             onClick={onStartPlay}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#1D4ED8] px-6 py-3 font-display text-sm font-bold text-white tile-raised-primary cursor-pointer hover:bg-[#1E40AF]"
+            className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#2563EB] via-[#7C3AED] to-[#EC4899] px-7 py-3.5 font-display text-sm font-extrabold text-white tile-raised-violet cursor-pointer hover:brightness-105"
           >
             <span>Mulai Bermain</span>
             <ArrowRight className="h-4 w-4" />

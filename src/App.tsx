@@ -4,7 +4,12 @@ import {
   DEFAULT_SETTINGS,
   PLAYER_THEMES,
 } from './constants/game';
-import { pickRandomWord } from './data/words';
+import {
+  fetchFreshWordsFromInternet,
+  getCategoryCounts,
+  getWordsForPool,
+  pickRandomWord,
+} from './data/words';
 import {
   CategoryId,
   DifficultyLevel,
@@ -12,6 +17,7 @@ import {
   GameSettings,
   LeaderboardEntry,
   NavTab,
+  OnlineBankMeta,
   Player,
   TurnResult,
   WordEntry,
@@ -21,8 +27,13 @@ import {
   clearLeaderboard,
   loadLeaderboard,
   loadMutedPref,
+  loadOnlineBankMeta,
+  loadOnlineWords,
+  mergeOnlineWords,
+  recordUsedWord,
   saveLeaderboardEntries,
   saveMutedPref,
+  saveOnlineBankMeta,
 } from './utils/storage';
 import { TopBar } from './components/TopBar';
 import { SetupScreen } from './components/SetupScreen';
@@ -35,6 +46,9 @@ import { GameOverScreen } from './components/GameOverScreen';
 import { CategoriesView } from './components/CategoriesView';
 import { LeaderboardView } from './components/LeaderboardView';
 import { RulesView } from './components/RulesView';
+
+const TARGET_WORDS_PER_LEVEL = 50;
+const AUTO_SYNC_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 jam
 
 function createInitialPlayers(settings: GameSettings): Player[] {
   return Array.from({ length: settings.playerCount }).map((_, idx) => {
@@ -67,6 +81,11 @@ export default function App() {
   const [lastSetterName, setLastSetterName] = useState<string | undefined>(undefined);
   const [lastTurnResult, setLastTurnResult] = useState<TurnResult | null>(null);
 
+  const [onlineWords, setOnlineWords] = useState<WordEntry[]>(() => loadOnlineWords());
+  const [onlineMeta, setOnlineMeta] = useState<OnlineBankMeta>(() => loadOnlineBankMeta());
+  const [syncingKey, setSyncingKey] = useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(() => loadLeaderboard());
   const [isMuted, setIsMuted] = useState<boolean>(() => {
     const muted = loadMutedPref();
@@ -75,18 +94,105 @@ export default function App() {
   });
 
   const usedWordsRef = useRef<Set<string>>(new Set());
+  const autoSyncTriedRef = useRef<Set<string>>(new Set());
+  const noticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     soundEngine.setMuted(isMuted);
     saveMutedPref(isMuted);
   }, [isMuted]);
 
+  const showSyncNotice = useCallback((msg: string) => {
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    setSyncNotice(msg);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setSyncNotice(null);
+    }, 5500);
+  }, []);
+
+  const syncWordsFromInternet = useCallback(
+    async (category: CategoryId, level: DifficultyLevel, silent = false) => {
+      const key = `${category}__${level}`;
+      if (syncingKey) return;
+
+      setSyncingKey(key);
+      try {
+        const existingPool = getWordsForPool(category, level, onlineWords).map((w) => w.word);
+        const result = await fetchFreshWordsFromInternet({
+          category,
+          level,
+          count: 25,
+          excludeWords: existingPool,
+        });
+
+        if (result.words.length > 0) {
+          const merged = mergeOnlineWords(result.words);
+          setOnlineWords(merged);
+
+          const nextMeta: OnlineBankMeta = {
+            lastSyncedAt: result.fetchedAt,
+            totalOnlineAdded: merged.length,
+            lastCategorySynced: category,
+            sources: result.sources.length > 0 ? result.sources : onlineMeta.sources,
+          };
+          saveOnlineBankMeta(nextMeta);
+          setOnlineMeta(nextMeta);
+
+          if (!silent) {
+            showSyncNotice(`+${result.words.length} kata baru ditambahkan ke ${category} L${level}!`);
+          } else {
+            showSyncNotice(`Bank kata diperbarui otomatis (+${result.words.length} kata baru).`);
+          }
+        } else if (!silent) {
+          showSyncNotice('Belum ada kata baru tambahan saat ini. Coba beberapa saat lagi.');
+        }
+      } catch (err) {
+        if (!silent) {
+          const msg = err instanceof Error ? err.message : 'Gagal menghubungi server internet.';
+          showSyncNotice(`Pembaruan gagal: ${msg}`);
+        }
+      } finally {
+        setSyncingKey(null);
+      }
+    },
+    [onlineMeta.sources, onlineWords, showSyncNotice, syncingKey]
+  );
+
+  // Automatic background refresh when category+level is under 50 words or stale (>24h)
+  useEffect(() => {
+    if (!settings.autoRefreshOnline || settings.wordSource !== 'system' || phase !== 'SETUP') {
+      return;
+    }
+    const key = `${settings.category}__${settings.level}`;
+    if (autoSyncTriedRef.current.has(key)) return;
+
+    const counts = getCategoryCounts(settings.category, onlineWords);
+    const poolSize = counts.byLevel[settings.level];
+    const lastTs = onlineMeta.lastSyncedAt ? new Date(onlineMeta.lastSyncedAt).getTime() : 0;
+    const isStale = Date.now() - lastTs > AUTO_SYNC_MAX_AGE_MS;
+
+    if (poolSize < TARGET_WORDS_PER_LEVEL || isStale) {
+      autoSyncTriedRef.current.add(key);
+      void syncWordsFromInternet(settings.category, settings.level, true);
+    }
+  }, [
+    onlineMeta.lastSyncedAt,
+    onlineWords,
+    phase,
+    settings.autoRefreshOnline,
+    settings.category,
+    settings.level,
+    settings.wordSource,
+    syncWordsFromInternet,
+  ]);
+
   const totalTurns = players.length * settings.roundsPerPlayer;
   const activePlayerIdx = players.length > 0 ? currentTurnIndex % players.length : 0;
   const activePlayer = players[activePlayerIdx];
   const currentRound = players.length > 0 ? Math.floor(currentTurnIndex / players.length) + 1 : 1;
 
-  // For opponent word mode, the previous player chooses the secret word for the current player
   const setterPlayerIdx =
     players.length > 1 ? (activePlayerIdx + players.length - 1) % players.length : 0;
   const setterPlayer = players[setterPlayerIdx];
@@ -107,9 +213,6 @@ export default function App() {
     soundEngine.unlock();
     soundEngine.playClick();
     setActiveTab(tab);
-    if (tab === 'play' && phase === 'SETUP') {
-      // keep setup visible
-    }
   };
 
   const handleUpdateSettings = (patch: Partial<GameSettings>) => {
@@ -117,8 +220,12 @@ export default function App() {
   };
 
   const prepareTurn = useCallback(
-    (orderedPlayers: Player[], turnIdx: number, currentSettings: GameSettings) => {
-      const pIdx = turnIdx % orderedPlayers.length;
+    (
+      orderedPlayers: Player[],
+      turnIdx: number,
+      currentSettings: GameSettings,
+      currentOnlineWords: WordEntry[]
+    ) => {
       if (currentSettings.wordSource === 'opponent' && orderedPlayers.length >= 2) {
         setCurrentTurnIndex(turnIdx);
         setPhase('CUSTOM_INPUT');
@@ -128,14 +235,16 @@ export default function App() {
       const nextWord = pickRandomWord(
         currentSettings.category,
         currentSettings.level,
-        usedWordsRef.current
+        usedWordsRef.current,
+        currentOnlineWords
       );
       usedWordsRef.current.add(nextWord.word);
+      recordUsedWord(nextWord.word);
+
       setCurrentTurnIndex(turnIdx);
       setCurrentWord(nextWord);
       setLastSetterName(undefined);
       setPhase('TURN_INTRO');
-      void pIdx;
     },
     []
   );
@@ -152,13 +261,13 @@ export default function App() {
     if (initialPlayers.length > 1) {
       setPhase('LOTTERY');
     } else {
-      prepareTurn(initialPlayers, 0, settings);
+      prepareTurn(initialPlayers, 0, settings, onlineWords);
     }
   };
 
   const handleOrderConfirmed = (orderedPlayers: Player[]) => {
     setPlayers(orderedPlayers);
-    prepareTurn(orderedPlayers, 0, settings);
+    prepareTurn(orderedPlayers, 0, settings, onlineWords);
   };
 
   const handleCustomWordSubmitted = (entry: WordEntry) => {
@@ -168,8 +277,14 @@ export default function App() {
   };
 
   const handleSkipCustomToSystem = () => {
-    const nextWord = pickRandomWord(settings.category, settings.level, usedWordsRef.current);
+    const nextWord = pickRandomWord(
+      settings.category,
+      settings.level,
+      usedWordsRef.current,
+      onlineWords
+    );
     usedWordsRef.current.add(nextWord.word);
+    recordUsedWord(nextWord.word);
     setCurrentWord(nextWord);
     setLastSetterName(undefined);
     setPhase('TURN_INTRO');
@@ -181,8 +296,8 @@ export default function App() {
 
   const handleFinishTurn = useCallback(
     (result: TurnResult, liveCorrect: number, liveWrong: number) => {
-      setPlayers((prev) => {
-        const updated = prev.map((p) => {
+      setPlayers((prev) =>
+        prev.map((p) => {
           if (p.id !== result.player.id) return p;
           const isWin = result.outcome === 'solved';
           return {
@@ -196,9 +311,8 @@ export default function App() {
             wrongLetters: p.wrongLetters + liveWrong,
             streak: isWin ? p.streak + 1 : 0,
           };
-        });
-        return updated;
-      });
+        })
+      );
       setLastTurnResult(result);
       setPhase('ROUND_SUMMARY');
     },
@@ -209,7 +323,6 @@ export default function App() {
     soundEngine.playClick();
     const nextTurnIdx = currentTurnIndex + 1;
     if (nextTurnIdx >= totalTurns) {
-      // Save all players' final scores to persistent leaderboard
       const timestamp = new Date().toISOString();
       const newEntries: LeaderboardEntry[] = players.map((p) => ({
         id: `${Date.now()}-${p.id}-${Math.random().toString(36).slice(2, 6)}`,
@@ -229,7 +342,7 @@ export default function App() {
       return;
     }
 
-    prepareTurn(players, nextTurnIdx, settings);
+    prepareTurn(players, nextTurnIdx, settings, onlineWords);
   };
 
   const handleBackToSetup = () => {
@@ -276,7 +389,14 @@ export default function App() {
 
       <main className="flex-1">
         {activeTab === 'categories' && (
-          <CategoriesView onPickCategory={handlePickCategoryQuick} />
+          <CategoriesView
+            onlineWords={onlineWords}
+            onlineMeta={onlineMeta}
+            syncingKey={syncingKey}
+            syncNotice={syncNotice}
+            onSyncCategory={(cat, lvl) => void syncWordsFromInternet(cat, lvl, false)}
+            onPickCategory={handlePickCategoryQuick}
+          />
         )}
 
         {activeTab === 'leaderboard' && (
@@ -304,7 +424,12 @@ export default function App() {
             {phase === 'SETUP' && (
               <SetupScreen
                 settings={settings}
+                onlineWords={onlineWords}
+                onlineMeta={onlineMeta}
+                isSyncingWords={syncingKey !== null}
+                syncNotice={syncNotice}
                 onUpdateSettings={handleUpdateSettings}
+                onSyncCategoryNow={(cat, lvl) => void syncWordsFromInternet(cat, lvl, false)}
                 onStartGame={handleStartGame}
               />
             )}
@@ -377,10 +502,9 @@ export default function App() {
         )}
       </main>
 
-      {/* Quiet minimal footer */}
       {!inActiveGame && (
-        <footer className="border-t border-slate-200/70 py-5 text-center text-xs text-slate-400">
-          TEBAK HURUF · Permainan edukasi interaktif untuk semua umur
+        <footer className="border-t border-white/70 py-5 text-center text-xs font-medium text-slate-500">
+          TEBAK HURUF · 20 Kategori Edukatif · Bank Kata Daring Otomatis untuk Semua Umur
         </footer>
       )}
     </div>

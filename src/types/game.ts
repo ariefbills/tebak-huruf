@@ -13,7 +13,7 @@ export type DifficultyLevel = 1 | 2 | 3;
 
 export type WordSourceMode = 'system' | 'opponent';
 
-export type CategoryId =
+export type BaseCategoryId =
   | 'NEGARA'
   | 'BUNGA'
   | 'TUMBUHAN'
@@ -25,13 +25,24 @@ export type CategoryId =
   | 'OLAHRAGA'
   | 'MAKANAN'
   | 'PROFESI'
-  | 'CAMPURAN';
+  | 'BUAH'
+  | 'SAYURAN'
+  | 'MINUMAN'
+  | 'ALAT MUSIK'
+  | 'KENDARAAN'
+  | 'TEMPAT WISATA'
+  | 'SAINS'
+  | 'ANTARIKSA'
+  | 'BUDAYA';
+
+export type CategoryId = BaseCategoryId | 'CAMPURAN';
 
 export interface CategoryMeta {
   id: CategoryId;
   label: string;
   description: string;
   accentHex: string;
+  accentEndHex: string;
   softBg: string;
   borderHex: string;
   iconName: string;
@@ -39,16 +50,26 @@ export interface CategoryMeta {
 
 export interface WordEntry {
   word: string; // Uppercase A-Z and spaces
-  category: Exclude<CategoryId, 'CAMPURAN'>;
+  category: BaseCategoryId;
   level: DifficultyLevel;
   hint: string;
   fact: string;
+  source?: 'builtin' | 'online';
+  addedAt?: string;
+}
+
+export interface OnlineBankMeta {
+  lastSyncedAt: string | null;
+  totalOnlineAdded: number;
+  lastCategorySynced?: CategoryId;
+  sources?: Array<{ url: string; title?: string }>;
 }
 
 export interface PlayerColorTheme {
   id: string;
   name: string;
   bg: string;
+  gradient: string;
   text: string;
   border: string;
   softBg: string;
@@ -76,9 +97,10 @@ export interface GameSettings {
   playerNames: string[];
   level: DifficultyLevel;
   category: CategoryId;
-  roundsPerPlayer: number;
-  timeLimitSeconds: number; // 0 = Tanpa Batas
+  roundsPerPlayer: number; // custom 1..20
+  timeLimitSeconds: number; // 0 = Tanpa Batas, or custom 10..300
   wordSource: WordSourceMode;
+  autoRefreshOnline: boolean;
 }
 
 export interface TurnScoreBreakdown {

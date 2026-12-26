@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Eye, EyeOff, Lock, ArrowRight } from 'lucide-react';
 import { CATEGORIES } from '../data/words';
 import { countLetters, LEVEL_INFO, normalizeWordInput } from '../constants/game';
-import { CategoryId, DifficultyLevel, Player, WordEntry } from '../types/game';
+import { BaseCategoryId, CategoryId, DifficultyLevel, Player, WordEntry } from '../types/game';
 
 interface SecretWordModalProps {
   setter: Player;
@@ -14,7 +14,7 @@ interface SecretWordModalProps {
 }
 
 const VALID_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'CAMPURAN') as Array<
-  (typeof CATEGORIES)[number] & { id: Exclude<CategoryId, 'CAMPURAN'> }
+  (typeof CATEGORIES)[number] & { id: BaseCategoryId }
 >;
 
 export function SecretWordModal({
@@ -25,9 +25,9 @@ export function SecretWordModal({
   onSubmit,
   onSkipToSystem,
 }: SecretWordModalProps) {
-  const initialCat = defaultCategory === 'CAMPURAN' ? 'NEGARA' : defaultCategory;
+  const initialCat = (defaultCategory === 'CAMPURAN' ? 'NEGARA' : defaultCategory) as BaseCategoryId;
   const [wordRaw, setWordRaw] = useState('');
-  const [category, setCategory] = useState<Exclude<CategoryId, 'CAMPURAN'>>(initialCat);
+  const [category, setCategory] = useState<BaseCategoryId>(initialCat);
   const [hint, setHint] = useState('');
   const [showWord, setShowWord] = useState(false);
   const [error, setError] = useState('');

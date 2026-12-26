@@ -1,13 +1,22 @@
 import {
+  Apple,
+  Atom,
   Briefcase,
   Building2,
+  Carrot,
+  Compass,
+  CupSoda,
   Film,
   Flower2,
   Globe2,
   Landmark,
   Leaf,
+  Music,
   PawPrint,
+  Plane,
+  Rocket,
   Shuffle,
+  Sparkles,
   Trophy,
   Tv,
   Utensils,
@@ -42,6 +51,24 @@ export function CategoryIcon({ iconName, className = 'w-5 h-5' }: CategoryIconPr
       return <Utensils className={className} />;
     case 'Briefcase':
       return <Briefcase className={className} />;
+    case 'Apple':
+      return <Apple className={className} />;
+    case 'Carrot':
+      return <Carrot className={className} />;
+    case 'CupSoda':
+      return <CupSoda className={className} />;
+    case 'Music':
+      return <Music className={className} />;
+    case 'Plane':
+      return <Plane className={className} />;
+    case 'Compass':
+      return <Compass className={className} />;
+    case 'Atom':
+      return <Atom className={className} />;
+    case 'Rocket':
+      return <Rocket className={className} />;
+    case 'Sparkles':
+      return <Sparkles className={className} />;
     case 'Shuffle':
     default:
       return <Shuffle className={className} />;
