@@ -1,0 +1,6 @@
+{
+  "name": "TEBAK HURUF",
+  "description": "Permainan tebak kata edukatif dan interaktif untuk semua umur dengan 1-4 pemain, undian giliran pertama, timer kustom, efek suara, berbagai level dan kategori, serta papan peringkat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
